@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARCANA // Pixel Tarot Journal &amp; Study Tool</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-sigil">✦</span>
+        <div>
+          <h1>ARCANA <span class="ver">78</span></h1>
+          <p class="subtitle">Pixel Tarot Journal &middot; Cabbala &middot; Astrology</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="navTabs" aria-label="Primary">
+        <button type="button" class="nav-btn active" data-tab="library">78 CARDS</button>
+        <button type="button" class="nav-btn" data-tab="study">STUDY</button>
+        <button type="button" class="nav-btn" data-tab="journal">JOURNAL</button>
+        <button type="button" class="nav-btn" data-tab="stats">STATS</button>
+      </nav>
+
+      <div class="top-actions">
+        <button type="button" class="btn-mini" id="exportJsonBtn" title="Export journal &amp; study progress as JSON">⬇ EXPORT</button>
+        <label class="btn-mini file-btn" title="Import journal JSON">
+          ⬆ IMPORT
+          <input type="file" id="importJsonInput" accept=".json" hidden />
+        </label>
+      </div>
+    </header>
+
+    <!-- TAB 1: 78-CARD LIBRARY -->
+    <section class="tab-panel" data-panel="library">
+      <div class="toolbar">
+        <div class="seg-group" id="suitFilters">
+          <button type="button" class="seg-btn active" data-suit="all">ALL (78)</button>
+          <button type="button" class="seg-btn" data-suit="major">MAJOR (22)</button>
+          <button type="button" class="seg-btn" data-suit="wands">WANDS</button>
+          <button type="button" class="seg-btn" data-suit="cups">CUPS</button>
+          <button type="button" class="seg-btn" data-suit="swords">SWORDS</button>
+          <button type="button" class="seg-btn" data-suit="pentacles">PENTACLES</button>
+        </div>
+        <div class="seg-group" id="elemFilters">
+          <button type="button" class="seg-btn active" data-elem="all">ALL ELEM</button>
+          <button type="button" class="seg-btn" data-elem="Fire">FIRE</button>
+          <button type="button" class="seg-btn" data-elem="Water">WATER</button>
+          <button type="button" class="seg-btn" data-elem="Air">AIR</button>
+          <button type="button" class="seg-btn" data-elem="Earth">EARTH</button>
+        </div>
+        <input type="text" id="cardSearch" class="search-input" placeholder="Search card, Zodiac, Hebrew, Sephirah…" />
+      </div>
+      <div class="cards-grid" id="cardsGrid"></div>
+    </section>
+
+    <!-- TAB 2: STUDY & FLASHCARDS -->
+    <section class="tab-panel" data-panel="study" hidden>
+      <div class="study-layout">
+        <div class="study-controls">
+          <div class="seg-group" id="studyDeckFilter">
+            <button type="button" class="seg-btn active" data-sfilter="all">ALL 78</button>
+            <button type="button" class="seg-btn" data-sfilter="major">MAJOR</button>
+            <button type="button" class="seg-btn" data-sfilter="minor">MINOR</button>
+            <button type="button" class="seg-btn" data-sfilter="review">NEEDS REVIEW</button>
+          </div>
+          <label class="toggle-chk">
+            <input type="checkbox" id="studyAllowRev" checked />
+            <span>Include Reversed</span>
+          </label>
+          <span class="study-progress" id="studyProgress">0 / 78 mastered</span>
+          <button type="button" class="btn-action" id="studyDrawBtn">✦ DRAW NEXT</button>
+        </div>
+
+        <div class="study-stage" id="studyStage"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: READING JOURNAL & PHOTO DEDUP IMPORTER -->
+    <section class="tab-panel" data-panel="journal" hidden>
+      <div class="journal-layout">
+        <form class="journal-form panel-box" id="journalForm">
+          <div class="panel-head">
+            <h2>LOG SPREAD</h2>
+            <label class="btn-mini file-btn accent-btn" title="Select exported folder of spread photos — automatically deduplicates shaky burst shots">
+              📷 DEDUP PHOTO FOLDER
+              <input type="file" id="photoFolderInput" webkitdirectory multiple accept="image/*" hidden />
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>Date
+              <input type="date" id="jDate" required />
+            </label>
+            <label>Spread Type
+              <select id="jSpreadType">
+                <option value="Daily 1-Card">Daily 1-Card</option>
+                <option value="3-Card (Past / Present / Future)">3-Card (Past / Present / Future)</option>
+                <option value="3-Card (Mind / Body / Spirit)">3-Card (Mind / Body / Spirit)</option>
+                <option value="5-Card Cross">5-Card Cross</option>
+                <option value="Celtic Cross (10)">Celtic Cross (10)</option>
+                <option value="Custom">Custom</option>
+              </select>
+            </label>
+          </div>
+
+          <label>Question / Focus
+            <input type="text" id="jQuestion" placeholder="What was the spread asking?" />
+          </label>
+
+          <div class="picker-bar">
+            <select id="jCardSelect"></select>
+            <label class="toggle-chk">
+              <input type="checkbox" id="jCardRev" />
+              <span>Rev</span>
+            </label>
+            <button type="button" class="btn-mini" id="jAddCardBtn">+ ADD CARD</button>
+          </div>
+
+          <div class="j-picked-list" id="jPickedList"></div>
+
+          <label>Reflections &amp; Notes
+            <textarea id="jNotes" rows="3" placeholder="Themes, synchronicities, patterns…"></textarea>
+          </label>
+
+          <button type="submit" class="btn-action">SAVE READING</button>
+        </form>
+
+        <div class="journal-list-wrap panel-box">
+          <div class="panel-head">
+            <h2>LOGGED SPREADS</h2>
+            <span class="muted-meta" id="jCountLabel">0 spreads</span>
+          </div>
+          <div id="dedupReport" class="dedup-report" hidden></div>
+          <div class="journal-list" id="journalList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: STATISTICS -->
+    <section class="tab-panel" data-panel="stats" hidden>
+      <div class="toolbar">
+        <div class="seg-group" id="statsWindowFilter">
+          <button type="button" class="seg-btn active" data-swin="all">ALL SPREADS</button>
+          <button type="button" class="seg-btn" data-swin="later">LATER (OCT 19–25)</button>
+          <button type="button" class="seg-btn" data-swin="earlier">EARLIER (OCT 5–18)</button>
+        </div>
+      </div>
+      <div class="stats-grid" id="statsGrid"></div>
+    </section>
+  </div>
+
+  <!-- Card Detail Modal -->
+  <div class="modal-backdrop" id="cardModal" hidden>
+    <article class="card-modal" id="cardModalBody"></article>
+  </div>
+
+  <script src="cards-data.js"></script>
+  <script src="pixel-art.js"></script>
+  <script src="seed-spreads.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

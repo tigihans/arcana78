@@ -412,53 +412,214 @@
       return true;
     });
     const drawn = [];
-    const spreadCounts = {};
-    spreads.forEach((s) => {
-      spreadCounts[s.spread] = (spreadCounts[s.spread] || 0) + 1;
-      (s.cards || []).forEach((p) => drawn.push(p));
-    });
-
     const elemCounts = { Fire: 0, Water: 0, Air: 0, Earth: 0 };
     const suitCounts = { major: 0, wands: 0, cups: 0, swords: 0, pentacles: 0 };
     const cardFreq = {};
+    const revByCard = {};
+    const pairFreq = {};
+    const rankFreq = {};
+    const posStats = [0, 1, 2].map(() => ({ total: 0, rev: 0, major: 0, freq: {} }));
+    const echoes = [];
     let revCount = 0;
+    let courtCount = 0;
+    let pipCount = 0;
 
-    drawn.forEach((p) => {
-      const c = byId.get(p.id);
-      if (!c) return;
-      if (p.rev) revCount++;
-      elemCounts[c.element] = (elemCounts[c.element] || 0) + 1;
-      suitCounts[c.suit] = (suitCounts[c.suit] || 0) + 1;
-      cardFreq[c.id] = (cardFreq[c.id] || 0) + 1;
+    spreads.forEach((s, idx) => {
+      const cards = s.cards || [];
+      const uniqIds = [...new Set(cards.map((p) => p.id))].sort();
+      for (let a = 0; a < uniqIds.length; a++) {
+        for (let b = a + 1; b < uniqIds.length; b++) {
+          const key = `${uniqIds[a]}|${uniqIds[b]}`;
+          pairFreq[key] = (pairFreq[key] || 0) + 1;
+        }
+      }
+      if (idx > 0) {
+        const prevIds = new Set((spreads[idx - 1].cards || []).map((p) => p.id));
+        const shared = uniqIds.filter((id) => prevIds.has(id));
+        if (shared.length) echoes.push(...shared);
+      }
+
+      cards.forEach((p, pos) => {
+        drawn.push(p);
+        const c = byId.get(p.id);
+        if (!c) return;
+        if (p.rev) {
+          revCount++;
+          revByCard[p.id] = (revByCard[p.id] || 0) + 1;
+        }
+        elemCounts[c.element] = (elemCounts[c.element] || 0) + 1;
+        suitCounts[c.suit] = (suitCounts[c.suit] || 0) + 1;
+        cardFreq[c.id] = (cardFreq[c.id] || 0) + 1;
+
+        if (c.arcana === 'minor') {
+          const rank = c.id.split('_')[1];
+          rankFreq[rank] = (rankFreq[rank] || 0) + 1;
+          if (['page', 'knight', 'queen', 'king'].includes(rank)) courtCount++;
+          else pipCount++;
+        }
+
+        if (pos < 3) {
+          const ps = posStats[pos];
+          ps.total++;
+          if (p.rev) ps.rev++;
+          if (c.arcana === 'major') ps.major++;
+          ps.freq[c.id] = (ps.freq[c.id] || 0) + 1;
+        }
+      });
     });
 
-    const topCards = Object.entries(cardFreq).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const uniqueCardsSeen = Object.keys(cardFreq).length;
+    const totalCards = drawn.length || 1;
+    const majorPct = Math.round((suitCounts.major / totalCards) * 100);
+    const revPct = drawn.length ? Math.round((revCount / drawn.length) * 100) : 0;
+
+    const topCards = Object.entries(cardFreq).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const topPairs = Object.entries(pairFreq).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const minBiasSample = spreads.length >= 25 ? 4 : 2;
+    const revBiased = Object.entries(cardFreq)
+      .filter(([, n]) => n >= minBiasSample)
+      .map(([id, n]) => ({ id, n, rev: revByCard[id] || 0, pct: Math.round(((revByCard[id] || 0) / n) * 100) }))
+      .sort((a, b) => b.pct - a.pct || b.n - a.n)
+      .slice(0, 8);
+
+    const topRanks = Object.entries(rankFreq).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const echoCounts = {};
+    echoes.forEach((id) => { echoCounts[id] = (echoCounts[id] || 0) + 1; });
+    const topEchoes = Object.entries(echoCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
     const maxElem = Math.max(1, ...Object.values(elemCounts));
     const maxSuit = Math.max(1, ...Object.values(suitCounts));
+    const maxRank = Math.max(1, ...(topRanks.map((r) => r[1])));
 
-    document.getElementById('statsGrid').innerHTML = `
+    const topCardObj = topCards[0] ? byId.get(topCards[0][0]) : null;
+    const topPairObj = topPairs[0] ? topPairs[0][0].split('|').map((id) => byId.get(id)?.name || id).join(' + ') : null;
+    const topRevObj = revBiased[0] ? byId.get(revBiased[0].id) : null;
+    const topElem = Object.entries(elemCounts).sort((a, b) => b[1] - a[1])[0];
+    const topRankObj = topRanks[0];
+
+    const patternPills = [];
+    if (drawn.length) {
+      patternPills.push({
+        k: 'DECK COVERAGE',
+        v: `${uniqueCardsSeen} / ${DECK.length} cards seen (${Math.round((uniqueCardsSeen / Math.max(1, DECK.length)) * 100)}%)`,
+        s: uniqueCardsSeen === DECK.length ? 'Every card in the 78-card deck has appeared' : `${DECK.length - uniqueCardsSeen} cards not yet drawn in this window`,
+      });
+      if (topCardObj) {
+        patternPills.push({
+          k: 'MOST DRAWN CARD',
+          v: `${topCardObj.name} (${topCards[0][1]}×)`,
+          s: `${revByCard[topCardObj.id] || 0} reversed · ${topCards[0][1] - (revByCard[topCardObj.id] || 0)} upright`,
+        });
+      }
+      if (topPairObj) {
+        patternPills.push({
+          k: 'STRONGEST PAIR',
+          v: `${topPairObj}`,
+          s: `Appeared together in ${topPairs[0][1]} spreads`,
+        });
+      }
+      if (topRevObj && revBiased[0].pct >= 65) {
+        patternPills.push({
+          k: 'REVERSAL MAGNET',
+          v: `${topRevObj.name} (${revBiased[0].rev}/${revBiased[0].n})`,
+          s: `${revBiased[0].pct}% reversed when drawn`,
+        });
+      }
+      if (topElem && topElem[1] > 0) {
+        patternPills.push({
+          k: 'DOMINANT ELEMENT & RANK',
+          v: `${topElem[0]} (${Math.round((topElem[1] / totalCards) * 100)}%)${topRankObj ? ` · ${topRankObj[0].toUpperCase()}s (${topRankObj[1]}×)` : ''}`,
+          s: `Major Arcana: ${majorPct}% (random baseline: 28%)`,
+        });
+      }
+      if (spreads.length > 1) {
+        patternPills.push({
+          k: 'BACK-TO-BACK ECHOES',
+          v: `${echoes.length} card repeat${echoes.length === 1 ? '' : 's'} across consecutive spreads`,
+          s: topEchoes.length ? `Top echo: ${byId.get(topEchoes[0][0])?.name || topEchoes[0][0]} (${topEchoes[0][1]}×)` : 'No consecutive repeats',
+        });
+      }
+    }
+
+    const fmtRank = (r) => (['page', 'knight', 'queen', 'king'].includes(r) ? r.toUpperCase() : r === '1' ? 'ACE' : `${r}s`);
+
+    const gridEl = document.getElementById('statsGrid');
+    gridEl.innerHTML = `
+      <div class="stat-card stat-wide">
+        <h3>REPEATING PATTERNS &amp; HIGHLIGHTS</h3>
+        ${patternPills.length ? `<div class="pattern-grid">${patternPills.map((p) => `
+          <div class="pattern-pill">
+            <span class="pat-k">${esc(p.k)}</span>
+            <span class="pat-v">${esc(p.v)}</span>
+            <span class="pat-s">${esc(p.s)}</span>
+          </div>`).join('')}</div>` : '<div class="muted-meta">Log spreads with cards to reveal repeating patterns.</div>'}
+      </div>
+
       <div class="stat-card">
         <h3>UNIQUE SPREADS</h3>
         <div class="stat-big">${spreads.length}</div>
-        <div class="muted-meta">${drawn.length} total cards drawn &middot; ${drawn.length ? Math.round((revCount / drawn.length) * 100) : 0}% reversed</div>
-        ${Object.entries(spreadCounts).map(([k, v]) => `<div class="bar-row"><span>${esc(k.slice(0, 12))}</span><div class="bar-track"><div class="bar-fill" style="width:${(v / Math.max(1, spreads.length)) * 100}%"></div></div><span>${v}</span></div>`).join('')}
+        <div class="muted-meta">${drawn.length} cards drawn &middot; ${revPct}% reversed &middot; ${uniqueCardsSeen}/${DECK.length} deck</div>
+        <div class="bar-row"><span class="bar-lbl">MAJOR</span><div class="bar-track"><div class="bar-fill" style="width:${majorPct}%"></div></div><span>${majorPct}%</span></div>
+        <div class="bar-row"><span class="bar-lbl">COURT</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((courtCount / totalCards) * 100)}%"></div></div><span>${Math.round((courtCount / totalCards) * 100)}%</span></div>
+        <div class="bar-row"><span class="bar-lbl">PIP (1–10)</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((pipCount / totalCards) * 100)}%"></div></div><span>${Math.round((pipCount / totalCards) * 100)}%</span></div>
       </div>
+
       <div class="stat-card">
         <h3>ELEMENTAL BALANCE</h3>
-        ${Object.entries(elemCounts).map(([k, v]) => `<div class="bar-row"><span>${k}</span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxElem) * 100}%"></div></div><span>${v}</span></div>`).join('')}
+        ${Object.entries(elemCounts).map(([k, v]) => `<div class="bar-row"><span class="bar-lbl">${k}</span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxElem) * 100}%"></div></div><span>${v} (${drawn.length ? Math.round((v / totalCards) * 100) : 0}%)</span></div>`).join('')}
       </div>
+
       <div class="stat-card">
         <h3>ARCANA &amp; SUITS</h3>
-        ${Object.entries(suitCounts).map(([k, v]) => `<div class="bar-row"><span>${k.toUpperCase()}</span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxSuit) * 100}%"></div></div><span>${v}</span></div>`).join('')}
+        ${Object.entries(suitCounts).map(([k, v]) => `<div class="bar-row"><span class="bar-lbl">${k.toUpperCase()}</span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxSuit) * 100}%"></div></div><span>${v} (${drawn.length ? Math.round((v / totalCards) * 100) : 0}%)</span></div>`).join('')}
       </div>
+
       <div class="stat-card">
         <h3>MOST FREQUENT CARDS</h3>
         ${topCards.length ? topCards.map(([id, cnt]) => {
           const c = byId.get(id);
-          return `<div class="bar-row"><span>${esc(c ? c.name.slice(0, 13) : id)}</span><div class="bar-track"><div class="bar-fill" style="width:${(cnt / topCards[0][1]) * 100}%"></div></div><span>${cnt}</span></div>`;
+          const r = revByCard[id] || 0;
+          return `<div class="bar-row clickable" data-stat-cid="${esc(id)}" title="Click to inspect ${esc(c ? c.name : id)}"><span class="bar-lbl">${esc(c ? c.name : id)}</span><div class="bar-track"><div class="bar-fill" style="width:${(cnt / topCards[0][1]) * 100}%"></div></div><span>${cnt}${r ? ` (${r}r)` : ''}</span></div>`;
         }).join('') : '<div class="muted-meta">Log spreads with cards to see frequencies.</div>'}
       </div>
+
+      <div class="stat-card">
+        <h3>RECURRING CARD PAIRS</h3>
+        ${topPairs.length ? topPairs.map(([key, cnt]) => {
+          const names = key.split('|').map((id) => byId.get(id)?.name || id).join(' + ');
+          return `<div class="bar-row"><span class="bar-lbl" title="${esc(names)}">${esc(names)}</span><div class="bar-track"><div class="bar-fill" style="width:${(cnt / topPairs[0][1]) * 100}%"></div></div><span>${cnt}×</span></div>`;
+        }).join('') : '<div class="muted-meta">No repeated card pairs in this window yet.</div>'}
+      </div>
+
+      <div class="stat-card">
+        <h3>REVERSAL BIAS (${minBiasSample}+ DRAWS)</h3>
+        ${revBiased.length ? revBiased.map((item) => {
+          const c = byId.get(item.id);
+          return `<div class="bar-row clickable" data-stat-cid="${esc(item.id)}" title="${item.rev} reversed of ${item.n}"><span class="bar-lbl">${esc(c ? c.name : item.id)}</span><div class="bar-track"><div class="bar-fill" style="width:${item.pct}%"></div></div><span>${item.rev}/${item.n}</span></div>`;
+        }).join('') : '<div class="muted-meta">Not enough repeat draws in this window.</div>'}
+      </div>
+
+      <div class="stat-card">
+        <h3>NUMBERS &amp; COURT RANKS</h3>
+        ${topRanks.length ? topRanks.map(([rank, cnt]) => `<div class="bar-row"><span class="bar-lbl">${fmtRank(rank)}</span><div class="bar-track"><div class="bar-fill" style="width:${(cnt / maxRank) * 100}%"></div></div><span>${cnt}</span></div>`).join('') : '<div class="muted-meta">No minor arcana drawn in this window.</div>'}
+      </div>
+
+      <div class="stat-card">
+        <h3>POSITION &amp; ECHO TENDENCIES</h3>
+        ${posStats.map((ps, i) => {
+          const rPct = ps.total ? Math.round((ps.rev / ps.total) * 100) : 0;
+          const mPct = ps.total ? Math.round((ps.major / ps.total) * 100) : 0;
+          const topP = Object.entries(ps.freq).sort((a, b) => b[1] - a[1])[0];
+          const topName = topP ? (byId.get(topP[0])?.name || topP[0]) : '—';
+          return `<div class="bar-row"><span class="bar-lbl">POS ${i + 1} (${rPct}%r)</span><div class="bar-track"><div class="bar-fill" style="width:${rPct}%"></div></div><span>${mPct}%M</span></div>
+                  <div class="muted-meta" style="margin-top:-0.3rem">Top Pos ${i + 1}: ${esc(topName)}${topP ? ` (${topP[1]}×)` : ''}</div>`;
+        }).join('')}
+      </div>
     `;
+
+    gridEl.querySelectorAll('[data-stat-cid]').forEach((el) => {
+      el.onclick = () => openCardModal(el.dataset.statCid, false);
+    });
   }
 
   // Export / Import JSON

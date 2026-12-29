@@ -7,10 +7,14 @@
 
   const SEED = window.TAROT_SEED_SPREADS || [];
   const initialJournal = loadJSON(STORAGE_JOURNAL, null);
+  const existingIds = new Set(Array.isArray(initialJournal) ? initialJournal.map((s) => s.id) : []);
+  const missingSeeds = SEED.filter((s) => !existingIds.has(s.id));
   const seededJournal = Array.isArray(initialJournal) && initialJournal.length
-    ? initialJournal
+    ? [...missingSeeds, ...initialJournal]
     : SEED.slice();
-  if (!initialJournal || !initialJournal.length) saveJSON(STORAGE_JOURNAL, seededJournal);
+  if (!initialJournal || !initialJournal.length || missingSeeds.length) {
+    saveJSON(STORAGE_JOURNAL, seededJournal);
+  }
 
   let state = {
     tab: 'library',
@@ -402,7 +406,8 @@
 
   function renderStats() {
     const spreads = state.journal.filter((s) => {
-      if (state.statsWindow === 'later') return (s.date || '') >= '2026-10-19';
+      if (state.statsWindow === 'new') return (s.date || '') >= '2026-10-26';
+      if (state.statsWindow === 'later') return (s.date || '') >= '2026-10-19' && (s.date || '') <= '2026-10-25';
       if (state.statsWindow === 'earlier') return (s.date || '') < '2026-10-19';
       return true;
     });
